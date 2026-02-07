@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Valentine Store - Secure Payments</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --pink: #ff4d6d; --bg: #fff0f3; --dark-pink: #c9184a; --success: #2d6a4f; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 420px; text-align: center; border: 1px solid #ffccd5; position: relative; }
+        .hidden { display: none; }
+        
+        /* Store UI */
+        .option { border: 2px solid #eee; padding: 15px; margin: 10px 0; border-radius: 15px; cursor: pointer; transition: 0.3s; }
+        .option:hover { border-color: var(--pink); background: #fff8f9; }
+        input, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; }
+        
+        button { background: var(--pink); color: white; border: none; padding: 15px; border-radius: 30px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+
+        .qr-box { background: #f8f9fa; padding: 15px; border-radius: 15px; margin: 15px 0; border: 2px solid var(--pink); }
+        .pay-name { font-weight: bold; color: var(--dark-pink); font-size: 1.1rem; }
+        
+        .upload-section { background: #fff5f6; border: 2px dashed var(--pink); padding: 15px; border-radius: 10px; margin: 10px 0; }
+        .check-container { display: flex; align-items: center; gap: 10px; font-size: 12px; text-align: left; margin: 10px 0; color: #555; }
+
+        /* Admin Style */
+        #admin-panel { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #1a1a1a; color: #0f0; border-radius: 20px; padding: 20px; z-index: 1000; overflow-y: auto; text-align: left; font-family: monospace; }
+        
+        /* Box Animations */
+        .box-wrapper { position: relative; width: 120px; height: 90px; margin: 50px auto; cursor: pointer; perspective: 1000px; }
+        .box-body { width: 100%; height: 100%; background: var(--pink); border: 3px solid var(--dark-pink); border-radius: 5px; }
+        .box-lid { width: 110%; height: 35%; background: #ff758f; border: 3px solid var(--dark-pink); position: absolute; top: -15%; left: -5%; transition: 0.5s; }
+        .box-wrapper.open .box-lid { transform: translateY(-80px) rotateX(-90deg); opacity: 0; }
+        .box-content { position: absolute; top: 0; opacity: 0; transition: 0.6s; width: 100%; text-align: center; font-size: 40px; }
+        .box-wrapper.open .box-content { opacity: 1; transform: translateY(-60px); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="admin-panel" class="hidden">
+        <button onclick="closeAdmin()" style="background:#333; width:auto; float:right;">X</button>
+        <h3>ADMIN LOGS</h3>
+        <div id="logs"></div>
+    </div>
+
+    <div id="main">
+        <h1 id="title" onmousedown="startAdmin()" onmouseup="stopAdmin()" ontouchstart="startAdmin()" ontouchend="stopAdmin()" style="color:var(--pink); cursor:help;">Valentine Store</h1>
+        <div id="content"></div>
+    </div>
+</div>
+
+<script>
+    const myUPI = "7629998818@fam";
+    const myName = "Imtiyachet Walling";
+    const adminPass = "Admin@7629";
+    const content = document.getElementById('content');
+    let timer;
+
+    window.onload = () => {
+        const p = new URLSearchParams(window.location.search);
+        if (p.has('t')) renderGift(p);
+        else renderHome();
+    };
+
+    function startAdmin() { timer = setTimeout(() => { if(prompt("Key:")===adminPass) { document.getElementById('admin-panel').classList.remove('hidden'); showLogs(); } }, 3000); }
+    function stopAdmin() { clearTimeout(timer); }
+    function closeAdmin() { document.getElementById('admin-panel').classList.add('hidden'); }
+    function showLogs() {
+        const l = JSON.parse(localStorage.getItem('v_logs') || '[]');
+        document.getElementById('logs').innerHTML = l.length ? l.map(i => `<div style="border-bottom:1px solid #333; padding:10px; font-size:11px;"><b>UTR:</b> ${i.utr}<br><b>Link:</b> <span style="color:#888">${i.link.substring(0,30)}...</span></div>`).join('') : "No sales yet.";
+    }
+
+    function renderHome() {
+        content.innerHTML = `
+            <div id="s1">
+                <div class="option" onclick="set(20)"><h3>₹20 Card</h3><p>Simple Note</p></div>
+                <div class="option" onclick="set(40)"><h3>₹40 Premium</h3><p>Confetti Bomb Boxes</p></div>
+            </div>
+            <div id="s2" class="hidden">
+                <textarea id="m" placeholder="Your Main Proposal Message"></textarea>
+                <div id="extra" class="hidden">
+                    <input type="text" id="i" placeholder="Photo/Image URL">
+                    <input type="text" id="s" placeholder="Spotify Link">
+                    <textarea id="e" placeholder="Extra Secret Note"></textarea>
+                </div>
+                <button onclick="goPay()">Proceed to Payment</button>
+            </div>
+            <div id="s3" class="hidden">
+                <div class="qr-box">
+                    <img id="q" style="width:160px">
+                    <p style="font-size:12px; margin:5px 0;">Verify Name: <span class="pay-name">${myName}</span></p>
+                    <p style="font-weight:bold;">Pay ₹<span id="a"></span></p>
+                </div>
+                <input type="text" id="utr" placeholder="Enter Transaction UTR (12 digits)">
+                
+                <div class="upload-section">
+                    <p style="font-size:11px; margin-bottom:10px;"><b>Required:</b> Upload Screenshot</p>
+                    <input type="file" id="proof" accept="image/*" onchange="toggleBtn()">
+                    <div class="check-container">
+                        <input type="checkbox" id="verifyCheck" onchange="toggleBtn()">
+                        <label for="verifyCheck">I confirm payment was sent to <b>Imtiyachet Walling</b></label>
+                    </div>
+                </div>
+                
+                <button id="getBtn" onclick="finish()" disabled>Instant Unlock Link</button>
+            </div>
+            <div id="s4" class="hidden">
+                <h2 style="color:var(--success)">Link Unlocked! 💖</h2>
+                <div id="lb" style="word-break:break-all; padding:15px; background:#f0f0f0; font-size:10px; border-radius:10px; border:1px solid #ddd;"></div>
+                <button onclick="copy()">Copy My Gift Link</button>
+            </div>
+        `;
+    }
+
+    function set(t) {
+        window.t = t;
+        document.getElementById('s1').classList.add('hidden');
+        document.getElementById('s2').classList.remove('hidden');
+        if(t===40) document.getElementById('extra').classList.remove('hidden');
+    }
+
+    function goPay() {
+        if(!document.getElementById('m').value) return alert("Write a message first!");
+        document.getElementById('s2').classList.add('hidden');
+        document.getElementById('s3').classList.remove('hidden');
+        document.getElementById('a').innerText = window.t;
+        // Standard UPI string with your name
+        const upi = `upi://pay?pa=${myUPI}&pn=${encodeURIComponent(myName)}&am=${window.t}&cu=INR`;
+        document.getElementById('q').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upi)}`;
+    }
+
+    function toggleBtn() {
+        const hasFile = document.getElementById('proof').files.length > 0;
+        const isChecked = document.getElementById('verifyCheck').checked;
+        document.getElementById('getBtn').disabled = !(hasFile && isChecked);
+    }
+
+    function finish() {
+        const utr = document.getElementById('utr').value;
+        if(utr.length < 8) return alert("Please enter a valid Transaction UTR number.");
+        
+        const link = `${window.location.href.split('?')[0]}?t=${window.t}&m=${btoa(encodeURIComponent(document.getElementById('m').value))}&i=${btoa(encodeURIComponent(document.getElementById('i').value || ''))}&s=${btoa(encodeURIComponent(document.getElementById('s').value || ''))}&e=${btoa(encodeURIComponent(document.getElementById('e').value || ''))}`;
+        
+        // Log locally for Admin
+        const logs = JSON.parse(localStorage.getItem('v_logs') || '[]');
+        logs.push({ utr, date: new Date().toLocaleString(), link });
+        localStorage.setItem('v_logs', JSON.stringify(logs));
+
+        document.getElementById('s3').classList.add('hidden');
+        document.getElementById('s4').classList.remove('hidden');
+        document.getElementById('lb').innerText = link;
+    }
+
+    function renderGift(p) {
+        document.getElementById('title').style.display='none';
+        const msg = decodeURIComponent(atob(p.get('m')));
+        content.innerHTML = `
+            <h1 style="color:var(--pink)">For You ❤️</h1>
+            <p style="margin-bottom:30px;">${msg}</p>
+            <div class="box-wrapper" onclick="openBox(this)">
+                <div class="box-lid"></div>
+                <div class="box-body"></div>
+                <div class="box-content">🎁</div>
+            </div>
+        `;
+    }
+
+    function openBox(el) {
+        if(el.classList.contains('open')) return;
+        el.classList.add('open');
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+        // Can add more complex gift reveal here if needed
+    }
+
+    function copy() { navigator.clipboard.writeText(document.getElementById('lb').innerText); alert("Link Copied! Send it to your Valentine."); }
+</script>
+</body>
+</html>
+
